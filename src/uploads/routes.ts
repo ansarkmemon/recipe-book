@@ -1,7 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppDeps } from '../app.js';
 import { AppError } from '../http/errors.js';
-import { createUpload, invalidScreenshotCount, type IncomingFile } from './service.js';
+import { z } from 'zod';
+import { parseLimit } from '../pagination.js';
+import {
+  createUpload,
+  getUpload,
+  invalidScreenshotCount,
+  listUploads,
+  retryUpload,
+  type IncomingFile,
+} from './service.js';
 
 const FILES_FIELD = 'files';
 
@@ -58,6 +67,28 @@ export async function uploadRoutes(app: FastifyInstance, deps: AppDeps): Promise
     const view = await createUpload(deps, files);
     return reply.status(202).send(view);
   });
+
+  app.get('/v1/uploads', async (request) => {
+    const { cursor, limit } = request.query as { cursor?: unknown; limit?: unknown };
+    if (cursor !== undefined && typeof cursor !== 'string') {
+      throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
+    }
+    return listUploads(deps, { limit: parseLimit(limit), ...(cursor !== undefined ? { cursor } : {}) });
+  });
+
+  app.get('/v1/uploads/:id', async (request) => getUpload(deps, uploadId(request.params)));
+
+  app.post('/v1/uploads/:id/retry', async (request, reply) => {
+    const view = await retryUpload(deps, uploadId(request.params));
+    return reply.status(202).send(view);
+  });
+}
+
+/** A malformed id can never match a row, so it is a 404 rather than a validation error. */
+function uploadId(params: unknown): string {
+  const parsed = z.uuid().safeParse((params as { id?: unknown }).id);
+  if (!parsed.success) throw new AppError(404, 'not_found', 'Upload not found');
+  return parsed.data;
 }
 
 function errorCode(err: unknown): unknown {
