@@ -12,21 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-
-// Local copies of the extractor shapes; Task 3 moves these to their own module.
-export type Ingredient = {
-  name: string;
-  quantity?: number | string | null;
-  unit?: string | null;
-  note?: string | null;
-  original_text?: string | null;
-  [key: string]: unknown;
-};
-export type IngredientGroup = {
-  name: string | null;
-  ingredients: Ingredient[];
-  [key: string]: unknown;
-};
+import type { IngredientGroup } from '../extractor/schemas.js';
 
 export const uploadStatus = pgEnum('upload_status', [
   'pending',
@@ -69,7 +55,7 @@ export const uploads = pgTable(
     status: uploadStatus('status').notNull(),
     failureCode: text('failure_code'),
     noRecipeReason: text('no_recipe_reason'),
-    warnings: jsonb('warnings').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    warnings: jsonb('warnings').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     attempts: integer('attempts').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -111,7 +97,7 @@ export const recipes = pgTable(
     ingredientGroups: jsonb('ingredient_groups').$type<IngredientGroup[]>().notNull(),
     steps: jsonb('steps').$type<string[]>().notNull(),
     notes: jsonb('notes').$type<string[]>().notNull(),
-    warnings: jsonb('warnings').$type<unknown[]>().notNull(),
+    warnings: jsonb('warnings').$type<string[]>().notNull(),
     edited: boolean('edited').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
