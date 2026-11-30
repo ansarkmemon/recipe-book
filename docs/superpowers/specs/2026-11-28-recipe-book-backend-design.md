@@ -1,7 +1,7 @@
 # Recipe Book Backend — Design
 
 Date: 2026-11-28
-Status: Draft, awaiting approval
+Status: Approved 2026-11-29
 
 ## Intent
 
