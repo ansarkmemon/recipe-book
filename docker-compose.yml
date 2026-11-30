@@ -15,23 +15,20 @@ services:
       timeout: 3s
       retries: 10
 
-  minio:
-    image: minio/minio
-    command: server /data --console-address :9001
-    environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio12345
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54
+    command: server -s3 -dir=/data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "8333:8333"
     volumes:
-      - miniodata:/data
+      - seaweedfsdata:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status"]
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 20s
 
 volumes:
   pgdata:
-  miniodata:
+  seaweedfsdata:
