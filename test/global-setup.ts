@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { runMigrations } from '../src/migrate.js';
 import { testConfig } from './helpers/config.js';
 
 export default async function setup(): Promise<void> {
@@ -13,4 +14,5 @@ export default async function setup(): Promise<void> {
   } finally {
     await client.end();
   }
+  await runMigrations(testConfig().databaseUrl);
 }
