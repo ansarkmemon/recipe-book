@@ -6,13 +6,9 @@ export function testDb() {
   return createDb(testConfig().databaseUrl);
 }
 
-/** Truncates every table in the public schema. */
+/** Truncates app tables (cascading to screenshots, identities) and pg-boss jobs if present. */
 export async function truncateAll(pool: pg.Pool): Promise<void> {
-  const { rows } = await pool.query<{ tablename: string }>(
-    `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`,
-  );
-  if (rows.length === 0) return;
-  const names = rows.map((r) => `"${r.tablename}"`).join(', ');
-  await pool.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
+  await pool.query('TRUNCATE users, uploads, recipes RESTART IDENTITY CASCADE');
+  const { rows } = await pool.query<{ t: string | null }>(`SELECT to_regclass('pgboss.job') AS t`);
+  if (rows[0]?.t) await pool.query('TRUNCATE pgboss.job CASCADE');
 }
-
