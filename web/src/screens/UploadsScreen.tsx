@@ -19,6 +19,8 @@ export function UploadsScreen() {
   const active = uploads.filter(isActive);
   const done = uploads.filter((u) => !isActive(u));
   const refetch = () => void list.refetch();
+  // Many images can expire together: join one in-flight refetch instead of restarting it per image.
+  const refreshImages = () => void list.refetch({ cancelRefetch: false });
 
   return (
     <main className="mx-auto max-w-xl px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)]">
@@ -47,14 +49,14 @@ export function UploadsScreen() {
           {active.length > 0 && (
             <Group title="In progress">
               {active.map((u) => (
-                <UploadRow key={u.id} upload={u} onImageExpired={refetch} />
+                <UploadRow key={u.id} upload={u} onImageExpired={refreshImages} />
               ))}
             </Group>
           )}
           {done.length > 0 && (
             <Group title="Recent">
               {done.map((u) => (
-                <UploadRow key={u.id} upload={u} onImageExpired={refetch} />
+                <UploadRow key={u.id} upload={u} onImageExpired={refreshImages} />
               ))}
             </Group>
           )}

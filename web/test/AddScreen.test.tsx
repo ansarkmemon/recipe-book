@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { ToastHost } from '../src/components/Toast';
 import { AddScreen } from '../src/screens/AddScreen';
+import { clearDraft } from '../src/upload/draft';
 import { jsonResponse, mockFetch, upload, withQueryClient } from './utils';
 
 beforeEach(() => {
+  clearDraft();
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:${++n}`);
   URL.revokeObjectURL = vi.fn();
@@ -27,6 +29,8 @@ function setup(handler: (attempt: number) => Response | Promise<Response>) {
           <Route path="/add" element={<AddScreen />} />
           <Route path="/" element={<h1>Recipes home</h1>} />
         </Routes>
+        <Link to="/">Recipes tab</Link>
+        <Link to="/add">Add tab</Link>
         <ToastHost />
       </MemoryRouter>
     </Wrapper>,
@@ -115,4 +119,35 @@ test('network failure shows the Tailscale message', async () => {
   pick([png('a.png')]);
   fireEvent.click(screen.getByRole('button', { name: 'Extract recipe' }));
   await waitFor(() => expect(screen.getByText("Can't reach your recipe book. Is Tailscale on?")).toBeInTheDocument());
+});
+
+test('a send that fails after leaving Add is reported, and the selection is still there with Retry', async () => {
+  let fail!: () => void;
+  setup(() => new Promise((_, reject) => (fail = () => reject(new TypeError('Load failed')))));
+  pick([png('p1.png'), png('p2.png')]);
+  fireEvent.click(screen.getByRole('button', { name: 'Extract recipe' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Recipes tab' }));
+  await screen.findByRole('heading', { name: 'Recipes home' });
+
+  await act(async () => fail());
+  expect(await screen.findByRole('status')).toHaveTextContent("Upload didn't go through. Your screenshots are still in Add.");
+
+  fireEvent.click(screen.getByRole('link', { name: 'Add tab' }));
+  expect(await screen.findByText('2 of 5')).toBeInTheDocument();
+  expect(screen.getByText("Can't reach your recipe book. Is Tailscale on?")).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+});
+
+test('a send that succeeds after leaving Add still clears the selection and shows the toast', async () => {
+  let ok!: () => void;
+  setup(() => new Promise((resolve) => (ok = () => resolve(jsonResponse(upload({ status: 'pending' }), 202)))));
+  pick([png('p1.png')]);
+  fireEvent.click(screen.getByRole('button', { name: 'Extract recipe' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Recipes tab' }));
+  await screen.findByRole('heading', { name: 'Recipes home' });
+  await waitFor(() => expect(ok).toBeTypeOf('function'));
+  await act(async () => ok());
+  expect(await screen.findByRole('status')).toHaveTextContent("Extracting… you'll find it in Uploads");
+  fireEvent.click(screen.getByRole('link', { name: 'Add tab' }));
+  expect(await screen.findByRole('button', { name: 'Choose screenshots' })).toBeInTheDocument();
 });

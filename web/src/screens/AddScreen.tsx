@@ -9,27 +9,20 @@ import {
 } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '../components/ErrorState';
 import { CloseIcon, PlusIcon } from '../components/Icons';
-import { showToast } from '../components/Toast';
 import { useCreateUpload } from '../queries/uploads';
+import { getDraft, updateDraft, useDraft } from '../upload/draft';
 import { ACCEPTED_TYPES, addFiles, MAX_FILES, move, remove, type Selected } from '../upload/selection';
 
 export function AddScreen() {
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<Selected[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
+  const { selected, errors, sending, sendError } = useDraft();
+  const setSelected = (next: Selected[]) => updateDraft({ selected: next, sendError: null });
   const inputRef = useRef<HTMLInputElement>(null);
-  const sending = useRef(false);
-  const [sendingNow, setSendingNow] = useState(false);
   const create = useCreateUpload();
-
-  // Free preview URLs when leaving the screen.
-  const latest = useRef(selected);
-  latest.current = selected;
-  useEffect(() => () => latest.current.forEach((s) => URL.revokeObjectURL(s.previewUrl)), []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -44,27 +37,17 @@ export function AddScreen() {
   };
 
   const extract = () => {
-    if (sending.current || selected.length === 0) return;
-    sending.current = true;
-    setSendingNow(true);
+    const d = getDraft();
+    if (d.sending || d.selected.length === 0) return;
+    // Synchronous, so a double tap can't send twice before the mutation state updates.
+    updateDraft({ sending: true, sendError: null });
     create.mutate(
-      selected.map((s) => s.file),
-      {
-        onSuccess: () => {
-          selected.forEach((s) => URL.revokeObjectURL(s.previewUrl));
-          setSelected([]);
-          showToast("Extracting… you'll find it in Uploads");
-          void navigate('/');
-        },
-        onSettled: () => {
-          sending.current = false;
-          setSendingNow(false);
-        },
-      },
+      d.selected.map((s) => s.file),
+      { onSuccess: () => void navigate('/') },
     );
   };
 
-  const busy = create.isPending || sendingNow;
+  const busy = sending;
 
   return (
     <main className="mx-auto max-w-xl px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-44">
@@ -88,9 +71,7 @@ export function AddScreen() {
         className="sr-only"
         onChange={(e) => {
           const r = addFiles(selected, Array.from(e.target.files ?? []));
-          setSelected(r.selected);
-          setErrors(r.errors);
-          create.reset();
+          updateDraft({ selected: r.selected, errors: r.errors, sendError: null });
           e.target.value = '';
         }}
       />
@@ -120,10 +101,7 @@ export function AddScreen() {
                     key={s.id}
                     item={s}
                     page={i + 1}
-                    onRemove={() => {
-                      setSelected(remove(selected, s.id));
-                      create.reset();
-                    }}
+                    onRemove={() => setSelected(remove(selected, s.id))}
                   />
                 ))}
                 {selected.length < MAX_FILES && (
@@ -152,9 +130,9 @@ export function AddScreen() {
         </ul>
       )}
 
-      {create.isError && (
+      {sendError != null && (
         <div role="alert" className="mt-6 flex items-center justify-between gap-4 rounded-2xl bg-warn-bg p-4 text-warn-ink">
-          <p className="font-medium">{errorMessage(create.error)}</p>
+          <p className="font-medium">{errorMessage(sendError)}</p>
           <button type="button" onClick={extract} className="min-h-11 shrink-0 rounded-xl bg-card px-4 font-semibold text-ink">
             Retry
           </button>

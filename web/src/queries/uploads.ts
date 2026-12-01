@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { createUpload, listUploads, retryUpload } from '../api/endpoints';
+import { showToast } from '../components/Toast';
+import { clearDraft, updateDraft } from '../upload/draft';
 import type { Page, UploadView } from '../api/types';
 import { recipeKeys, uploadKeys } from './keys';
 
@@ -46,11 +48,27 @@ export function useActiveUploadCount(): number {
   return activeIds(data).size;
 }
 
+export const UPLOAD_SENT_MESSAGE = "Extracting… you'll find it in Uploads";
+export const UPLOAD_FAILED_MESSAGE = "Upload didn't go through. Your screenshots are still in Add.";
+
+/**
+ * Sends the Add draft. Outcome handling lives here (not in per-call callbacks) because these
+ * callbacks still run if the user has left the Add screen while the request was in flight.
+ */
 export function useCreateUpload() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (files: File[]) => createUpload(files),
-    onSuccess: () => qc.invalidateQueries({ queryKey: uploadKeys.list() }),
+    onMutate: () => updateDraft({ sending: true, sendError: null }),
+    onSuccess: () => {
+      clearDraft();
+      showToast(UPLOAD_SENT_MESSAGE);
+      return qc.invalidateQueries({ queryKey: uploadKeys.list() });
+    },
+    onError: (error) => {
+      updateDraft({ sending: false, sendError: error });
+      if (!window.location.pathname.startsWith('/add')) showToast(UPLOAD_FAILED_MESSAGE);
+    },
   });
 }
 

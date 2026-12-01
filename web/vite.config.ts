@@ -41,7 +41,9 @@ export default defineConfig({
     dedupe: ['zod'],
   },
   server: {
-    host: true,
+    // Loopback only: the dev proxy forwards /v1 to an API with no auth. Tailscale reaches it via
+    // `tailscale serve`, so nothing else on the LAN can.
+    host: '127.0.0.1',
     allowedHosts: ['.ts.net'],
     proxy: { '/v1': 'http://localhost:3000' },
   },

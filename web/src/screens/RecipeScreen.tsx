@@ -51,7 +51,7 @@ export function RecipeScreen() {
       </main>
     );
   }
-  return <CookingView recipe={recipe.data} onImageExpired={() => void recipe.refetch()} />;
+  return <CookingView recipe={recipe.data} onImageExpired={() => void recipe.refetch({ cancelRefetch: false })} />;
 }
 
 /** The recipe page is always in cooking mode: screen stays on, steps and ingredients track progress. */

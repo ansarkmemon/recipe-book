@@ -118,7 +118,7 @@ export function SearchView() {
                   <RecipeCard
                     recipe={r}
                     variant="row"
-                    onImageExpired={() => void list.refetch()}
+                    onImageExpired={() => void list.refetch({ cancelRefetch: false })}
                     title={r.title ? <Highlighted text={r.title} q={q} /> : undefined}
                   />
                 </SwipeRow>

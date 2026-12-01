@@ -20,6 +20,8 @@ function RecipeList() {
   const recipes = list.data?.pages.flatMap((p) => p.items) ?? [];
   const [hero, ...rest] = recipes;
   const refetch = () => void list.refetch();
+  // Many images can expire together: join one in-flight refetch instead of restarting it per image.
+  const refreshImages = () => void list.refetch({ cancelRefetch: false });
 
   return (
     <main className="mx-auto max-w-xl px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)]">
@@ -61,11 +63,11 @@ function RecipeList() {
       ) : (
         <>
           <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wider text-muted uppercase">Recently added</h2>
-          {hero && <RecipeCard recipe={hero} variant="hero" onImageExpired={refetch} />}
+          {hero && <RecipeCard recipe={hero} variant="hero" onImageExpired={refreshImages} />}
           {rest.length > 0 && (
             <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6">
               {rest.map((r) => (
-                <RecipeCard key={r.id} recipe={r} variant="tile" onImageExpired={refetch} />
+                <RecipeCard key={r.id} recipe={r} variant="tile" onImageExpired={refreshImages} />
               ))}
             </div>
           )}

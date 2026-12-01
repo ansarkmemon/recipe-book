@@ -57,7 +57,7 @@ works while the Mac is awake with Docker running and Tailscale on.
 ### Phone testing during development
 
 Run the API and worker as in "Dev mode", `npm run dev` in `web/`, and publish the Vite dev server instead
-of nginx: `tailscale serve --bg --https=443 http://localhost:5173`. Vite proxies `/v1` to `localhost:3000`.
+of nginx: `tailscale serve --bg --https=443 http://127.0.0.1:5173`. The dev server listens on loopback only. Vite proxies `/v1` to `localhost:3000`.
 
 ## Tests
 

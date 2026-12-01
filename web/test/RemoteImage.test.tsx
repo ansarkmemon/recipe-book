@@ -13,13 +13,36 @@ test('RemoteImage calls onExpired once, then shows placeholder', () => {
   expect(screen.getByTestId('image-placeholder')).toBeInTheDocument();
 });
 
-test('RemoteImage retries afresh when src changes', () => {
+const signed = (path: string, sig: string) => `https://img${path}?X-Amz-Date=${sig}&X-Amz-Signature=${sig}`;
+
+test('a re-signed URL for the same image does not reload it', () => {
+  const { rerender } = render(<RemoteImage src={signed('/a.png', '1')} alt="x" />);
+  rerender(<RemoteImage src={signed('/a.png', '2')} alt="x" />);
+  expect(screen.getByRole('img', { name: 'x' })).toHaveAttribute('src', signed('/a.png', '1'));
+});
+
+test('a broken image asks for a fresh URL once, never loops', () => {
   const onExpired = vi.fn();
-  const { rerender } = render(<RemoteImage src="https://img/a.png" alt="x" onExpired={onExpired} />);
+  const { rerender } = render(<RemoteImage src={signed('/a.png', '1')} alt="x" onExpired={onExpired} />);
+  fireEvent.error(screen.getByRole('img', { name: 'x' }));
+  expect(onExpired).toHaveBeenCalledTimes(1);
+  // The refetch arrives with a newly signed URL, which is used...
+  rerender(<RemoteImage src={signed('/a.png', '2')} alt="x" onExpired={onExpired} />);
+  expect(screen.getByRole('img', { name: 'x' })).toHaveAttribute('src', signed('/a.png', '2'));
+  // ...and fails too: placeholder, no second refetch.
+  fireEvent.error(screen.getByRole('img', { name: 'x' }));
+  rerender(<RemoteImage src={signed('/a.png', '3')} alt="x" onExpired={onExpired} />);
+  expect(screen.getByTestId('image-placeholder')).toBeInTheDocument();
+  expect(onExpired).toHaveBeenCalledTimes(1);
+});
+
+test('a different image gets its own attempt', () => {
+  const onExpired = vi.fn();
+  const { rerender } = render(<RemoteImage src={signed('/a.png', '1')} alt="x" onExpired={onExpired} />);
   fireEvent.error(screen.getByRole('img', { name: 'x' }));
   fireEvent.error(screen.getByRole('img', { name: 'x' }));
-  rerender(<RemoteImage src="https://img/a.png?fresh" alt="x" onExpired={onExpired} />);
-  expect(screen.queryByTestId('image-placeholder')).not.toBeInTheDocument();
+  rerender(<RemoteImage src={signed('/b.png', '1')} alt="x" onExpired={onExpired} />);
+  expect(screen.getByRole('img', { name: 'x' })).toHaveAttribute('src', signed('/b.png', '1'));
   fireEvent.error(screen.getByRole('img', { name: 'x' }));
   expect(onExpired).toHaveBeenCalledTimes(2);
 });
