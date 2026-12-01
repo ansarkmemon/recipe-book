@@ -32,6 +32,33 @@ npm run worker   # worker, in a second terminal
 
 Run the extractor separately so it listens on `localhost:8000`.
 
+## Use it on your phone
+
+The web app (`web/`) is a PWA. The phone reaches it over [Tailscale](https://tailscale.com), so the API
+never touches the public internet.
+
+1. Install Tailscale on the Mac and on the iPhone (App Store) and sign in to the same account on both.
+   In the Tailscale admin console, enable MagicDNS and HTTPS certificates.
+2. Find the Mac's name: `tailscale status` (first line), e.g. `my-mac.tailnet-name.ts.net`.
+3. In `.env`, point screenshot links at Tailscale:
+   `S3_PUBLIC_ENDPOINT=https://my-mac.tailnet-name.ts.net:8443`
+4. Start everything: `docker compose up --build -d` (the `web` service serves the app on `127.0.0.1:8080`
+   and proxies `/v1` to the API).
+5. Publish it on the tailnet:
+   ```sh
+   tailscale serve --bg --https=443 http://localhost:8080    # app + API
+   tailscale serve --bg --https=8443 http://localhost:8333   # screenshot images (SeaweedFS)
+   ```
+6. On the iPhone, open `https://my-mac.tailnet-name.ts.net` in Safari, then Share → Add to Home Screen.
+
+`tailscale serve status` shows what is published; `tailscale serve reset` removes it. Saving a recipe only
+works while the Mac is awake with Docker running and Tailscale on.
+
+### Phone testing during development
+
+Run the API and worker as in "Dev mode", `npm run dev` in `web/`, and publish the Vite dev server instead
+of nginx: `tailscale serve --bg --https=443 http://localhost:5173`. Vite proxies `/v1` to `localhost:3000`.
+
 ## Tests
 
 ```sh

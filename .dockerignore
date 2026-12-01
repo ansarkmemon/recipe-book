@@ -6,3 +6,6 @@ dist
 test
 .env.*
 docs
+**/node_modules
+web/dist
+web/dev-dist

@@ -2,7 +2,8 @@ x-app-env: &app-env
   DATABASE_URL: postgres://recipe_book:recipe_book@postgres:5432/recipe_book
   EXTRACTOR_URL: http://extractor:8000
   S3_ENDPOINT: http://seaweedfs:8333
-  S3_PUBLIC_ENDPOINT: http://localhost:8333
+  # Host the phone uses to load screenshots; set in .env to the Tailscale URL (README).
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
   S3_BUCKET: recipe-book
   S3_ACCESS_KEY_ID: dev
   S3_SECRET_ACCESS_KEY: dev
@@ -83,6 +84,17 @@ services:
         condition: service_healthy
       extractor:
         condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: recipe-book-web:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
 
 volumes:
   pgdata:
