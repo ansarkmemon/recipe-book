@@ -6,8 +6,14 @@ import { RecipeCard } from '../components/RecipeCard';
 import { Skeleton } from '../components/Skeleton';
 import { useRecipeList } from '../queries/recipes';
 import { useActiveUploadCount } from '../queries/uploads';
+import { SearchView } from './SearchView';
 
 export function RecipesScreen() {
+  const [params] = useSearchParams();
+  return params.has('q') ? <SearchView /> : <RecipeList />;
+}
+
+function RecipeList() {
   const [, setParams] = useSearchParams();
   const list = useRecipeList('');
   const activeUploads = useActiveUploadCount();
