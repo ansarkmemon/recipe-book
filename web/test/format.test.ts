@@ -20,3 +20,28 @@ test('formatServings prefixes plain numbers with Serves', () => {
   expect(formatServings('12 cookies')).toBe('12 cookies');
   expect(formatServings(null)).toBeNull();
 });
+
+import { failureMessage } from '../src/format/failure';
+import { relativeTime } from '../src/format/relative';
+
+test('failureMessage maps known codes and falls back', () => {
+  expect(failureMessage('extractor_timeout')).toBe('Extraction took too long');
+  expect(failureMessage('extractor_unreachable')).toBe("The extractor wasn't reachable");
+  expect(failureMessage('stalled')).toBe('Extraction stopped unexpectedly');
+  expect(failureMessage('invalid_extractor_response')).toBe('The extractor returned something unreadable');
+  expect(failureMessage('extractor_error_422')).toBe('Extraction failed');
+  expect(failureMessage(null)).toBe('Extraction failed');
+});
+
+test('relativeTime boundaries', () => {
+  const now = new Date(2026, 11, 1, 15, 0, 0).getTime();
+  const at = (d: Date) => d.toISOString();
+  expect(relativeTime(at(new Date(now - 59_000)), now)).toBe('Just now');
+  expect(relativeTime(at(new Date(now - 4 * 60_000)), now)).toBe('4 min ago');
+  expect(relativeTime(at(new Date(now - 59 * 60_000)), now)).toBe('59 min ago');
+  expect(relativeTime(at(new Date(now - 60 * 60_000)), now)).toBe('1 h ago');
+  expect(relativeTime(at(new Date(2026, 11, 1, 0, 30)), now)).toBe('14 h ago');
+  expect(relativeTime(at(new Date(2026, 10, 30, 23, 0)), now)).toBe('Yesterday');
+  expect(relativeTime(at(new Date(2026, 10, 12, 9, 0)), now)).toBe('12 Nov');
+  expect(relativeTime(at(new Date(now + 5_000)), now)).toBe('Just now');
+});

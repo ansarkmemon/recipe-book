@@ -67,3 +67,12 @@ body {
 body {
   @apply font-sans antialiased;
 }
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}

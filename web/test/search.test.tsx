@@ -90,8 +90,8 @@ afterEach(() => {
 });
 
 test('typing debounces 300ms before querying', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
   const f = setup();
+  vi.useFakeTimers(); // manual clock: real time passing under load must not fire the debounce
   const input = screen.getByRole('searchbox', { name: 'Search recipes' });
   fireEvent.change(input, { target: { value: 'chi' } });
   await act(() => vi.advanceTimersByTimeAsync(100));
@@ -99,7 +99,8 @@ test('typing debounces 300ms before querying', async () => {
   await act(() => vi.advanceTimersByTimeAsync(299));
   expect(recipeCalls(f)).toEqual([]);
   await act(() => vi.advanceTimersByTimeAsync(1));
-  await screen.findByTestId('recipe-row');
+  await act(() => vi.advanceTimersByTimeAsync(50)); // let the query resolve on the fake clock
+  expect(screen.getByTestId('recipe-row')).toBeInTheDocument();
   expect(recipeCalls(f)).toEqual(['/v1/recipes?q=chicken&limit=20']);
   expect(lastSearch).toBe('?q=chicken');
 });
