@@ -6,7 +6,7 @@
 
 **Architecture:** One package, two processes. The Fastify API stores screenshots in S3-compatible storage, writes `uploads` rows and enqueues a pg-boss job in the same DB transaction. The worker process calls the extractor's `POST /extract` and writes `recipes` rows. Recipes are a row of scalar columns plus JSONB bodies in the extractor's exact shape, with a generated `tsvector` column for ingredient/title search.
 
-**Tech Stack:** Node 24 LTS, TypeScript (strict, ESM), Fastify 5 + @fastify/multipart, PostgreSQL 16, Drizzle ORM + drizzle-kit, `pg`, pg-boss 10, Zod 4, @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner, MinIO (dev), Vitest, tsx, Docker Compose. Package manager: npm.
+**Tech Stack:** Node 22 LTS, TypeScript (strict, ESM), Fastify 5 + @fastify/multipart, PostgreSQL 16, Drizzle ORM + drizzle-kit, `pg`, pg-boss 12, Zod 4, @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner, SeaweedFS (dev), Vitest, tsx, Docker Compose. Package manager: npm.
 
 **Spec:** `docs/superpowers/specs/2026-11-28-recipe-book-backend-design.md` — read it before starting any task.
 
@@ -91,7 +91,7 @@ export interface AppDeps {
 ### Task 1: Scaffold, config, health endpoint
 
 **Files:**
-- Create: `package.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `.env.example`, `docker-compose.yml` (postgres + minio only for now), `src/config.ts`, `src/db/client.ts`, `src/http/errors.ts`, `src/app.ts`, `src/server.ts`
+- Create: `package.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `.env.example`, `docker-compose.yml` (postgres + seaweedfs only for now), `src/config.ts`, `src/db/client.ts`, `src/http/errors.ts`, `src/app.ts`, `src/server.ts`
 - Test: `test/config.test.ts`, `test/health.test.ts`, `test/global-setup.ts`, `test/helpers/db.ts`
 
 **Interfaces:**
@@ -104,14 +104,14 @@ export interface AppDeps {
 
 - [ ] **Step 1: Initialise the project.** `npm init -y`, `"type": "module"`, scripts: `dev` (`tsx watch src/server.ts`), `worker` (`tsx src/worker.ts`), `build` (`tsc -p .`), `test` (`vitest run`), `typecheck` (`tsc --noEmit`), `db:generate` (`drizzle-kit generate`), `db:migrate` (`tsx src/migrate.ts`). Install runtime deps: `fastify @fastify/multipart drizzle-orm pg pg-boss zod @aws-sdk/client-s3 @aws-sdk/s3-request-presigner`; dev deps: `typescript tsx vitest drizzle-kit @types/pg @types/node`. `tsconfig`: `strict`, `module`/`moduleResolution` `NodeNext`, `target` `ES2023`, `outDir` `dist`. `vitest.config.ts`: `globalSetup: './test/global-setup.ts'`, `fileParallelism: false` (tests share one DB).
 
-- [ ] **Step 2: Compose for dev dependencies.** `docker-compose.yml` with `postgres` (`postgres:16`, user/pass/db `recipe_book`, port 5432, named volume) and `minio` (`minio/minio`, `server /data --console-address :9001`, ports 9000/9001, `MINIO_ROOT_USER=minio`, `MINIO_ROOT_PASSWORD=minio12345`). `.env.example` lists every config var with local values; `TEST_DATABASE_URL=postgres://recipe_book:recipe_book@localhost:5432/recipe_book_test`. Run `docker compose up -d postgres minio`; expected: both healthy.
+- [ ] **Step 2: Compose for dev dependencies.** `docker-compose.yml` with `postgres` (`postgres:16`, user/pass/db `recipe_book`, host port 5433, named volume) and `seaweedfs` (`chrislusf/seaweedfs:4.54`, `server -s3 -dir=/data`, S3 on 8333, credentials `dev`/`dev`). `.env.example` lists every config var with local values; `TEST_DATABASE_URL=postgres://recipe_book:recipe_book@localhost:5433/recipe_book_test`. Run `docker compose up -d postgres seaweedfs`; expected: both healthy.
 
 - [ ] **Step 3: Write failing tests.**
 
 ```ts
 // test/config.test.ts
 const base = { DATABASE_URL: 'postgres://x', EXTRACTOR_URL: 'http://e:8000',
-  S3_ENDPOINT: 'http://minio:9000', S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
+  S3_ENDPOINT: 'http://seaweedfs:8333', S3_PUBLIC_ENDPOINT: 'http://localhost:8333',
   S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_REGION: 'us-east-1' };
 test('applies defaults', () => {
   const c = loadConfig(base);
@@ -300,7 +300,7 @@ export function detectImageType(buf: Buffer): 'image/png' | 'image/jpeg' | 'imag
 
 - [ ] **Step 1: Write failing tests:**
   - `detectImageType`: PNG/JPEG/WEBP fixtures → their types; PDF, empty buffer, 3-byte buffer, `RIFF....WAVE` → `null`.
-  - S3 (against local MinIO, bucket `recipe-book-test`): `ensureBucket` twice is fine; `put` then `get` round-trips bytes; `presignGet` URL starts with `S3_PUBLIC_ENDPOINT` and `fetch(url)` returns 200 with the same bytes; `delete` then `get` rejects.
+  - S3 (against local SeaweedFS, bucket `recipe-book-test`): `ensureBucket` twice is fine; `put` then `get` round-trips bytes; `presignGet` URL starts with `S3_PUBLIC_ENDPOINT` and `fetch(url)` returns 200 with the same bytes; `delete` then `get` rejects.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** Magic bytes: PNG `89 50 4E 47 0D 0A 1A 0A`; JPEG `FF D8 FF`; WebP `RIFF` at 0 and `WEBP` at 8. S3: two `S3Client`s, both `forcePathStyle: true` — one on `endpoint` for I/O, one on `publicEndpoint` used only by `getSignedUrl(..., { expiresIn: 900 })`.
 - [ ] **Step 4: Run** → PASS.
@@ -512,9 +512,9 @@ Trim `q`; empty → plain keyset list. Store `rank` as `real` in the cursor (com
 **Interfaces:**
 - Consumes: `src/server.ts`, `src/worker.ts`, `src/migrate.ts`.
 
-- [ ] **Step 1: Dockerfile.** Multi-stage `node:24-slim`: build with `npm ci && npm run build`; runtime copies `dist`, `drizzle/`, prod `node_modules`. Default `CMD ["node","dist/server.js"]`.
-- [ ] **Step 2: Compose.** `migrate` (same image, `node dist/migrate.js`, depends on healthy postgres); `api` (port 3000) and `worker` (`node dist/worker.js`) depend on `migrate` `service_completed_successfully` and minio; `extractor` builds from `../recipe-extractor-new`, `env_file: ../recipe-extractor-new/.env`, port 8000. In-compose env: `EXTRACTOR_URL=http://extractor:8000`, `S3_ENDPOINT=http://minio:9000`, `S3_PUBLIC_ENDPOINT=http://localhost:9000`. Postgres gets a `pg_isready` healthcheck.
-- [ ] **Step 3: README.** Prereqs, `cp .env.example .env`, `docker compose up --build`, running tests (`docker compose up -d postgres minio && npm test`), endpoint table copied from the spec, and a note that the API must not be exposed publicly until auth exists.
+- [ ] **Step 1: Dockerfile.** Multi-stage `node:22-slim`: build with `npm ci && npm run build`; runtime copies `dist`, `drizzle/`, prod `node_modules`. Default `CMD ["node","dist/server.js"]`.
+- [ ] **Step 2: Compose.** `migrate` (same image, `node dist/migrate.js`, depends on healthy postgres); `api` (port 3000) and `worker` (`node dist/worker.js`) depend on `migrate` `service_completed_successfully` and seaweedfs; `extractor` builds from `../recipe-extractor-new`, `env_file: ../recipe-extractor-new/.env`, port 8000. In-compose env: `EXTRACTOR_URL=http://extractor:8000`, `S3_ENDPOINT=http://seaweedfs:8333`, `S3_PUBLIC_ENDPOINT=http://localhost:8333`. Postgres gets a `pg_isready` healthcheck.
+- [ ] **Step 3: README.** Prereqs, `cp .env.example .env`, `docker compose up --build`, running tests (`docker compose up -d postgres seaweedfs && npm test`), endpoint table copied from the spec, and a note that the API must not be exposed publicly until auth exists.
 - [ ] **Step 4: Smoke test.** `docker compose up --build -d`; `curl -F files=@../recipe-extractor-new/tests/fixtures/coffee/<screenshot>.png localhost:3000/v1/uploads` → `202`; poll `GET /v1/uploads/:id` until `succeeded` (needs a real `OPENAI_API_KEY` in the extractor's `.env`; if absent, expect `failed` with `extraction_failed` after 3 attempts — record which happened); `GET /v1/recipes?q=coffee` returns it; open its `thumbnailUrl` in a browser.
 - [ ] **Step 5: Run** `npm test && npm run typecheck`. Expected: PASS.
 - [ ] **Step 6: Commit** — `git commit -m "chore: dockerfile, full compose stack and README"`
