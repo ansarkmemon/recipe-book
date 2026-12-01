@@ -161,7 +161,7 @@ export async function listUploads(
   opts: { cursor?: string; limit: number },
 ): Promise<{ items: UploadView[]; nextCursor: string | null }> {
   const { db } = deps;
-  const after = opts.cursor ? decodeCursor(opts.cursor) : undefined;
+  const after = opts.cursor !== undefined ? decodeCursor(opts.cursor) : undefined;
   const { uploads } = schema;
   // The cursor carries created_at as Postgres text so microseconds survive the round trip.
   let rows;
