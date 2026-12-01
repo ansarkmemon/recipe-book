@@ -2,12 +2,22 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { App } from '../src/App';
 import { TabBar } from '../src/components/TabBar';
+import { jsonResponse, mockFetch, withQueryClient } from './utils';
+
+beforeEach(() => {
+  mockFetch(() => jsonResponse({ items: [], nextCursor: null }));
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 function renderAt(path: string) {
+  const Wrapper = withQueryClient();
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
+    <Wrapper>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </Wrapper>,
   );
 }
 
