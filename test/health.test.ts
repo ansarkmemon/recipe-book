@@ -12,7 +12,7 @@ let boss: PgBoss;
 const { pool, db } = testDb();
 
 beforeAll(async () => {
-  boss = await createBoss(testConfig().databaseUrl);
+  boss = await createBoss(testConfig().databaseUrl, { extractorTimeoutMs: testConfig().extractorTimeoutMs });
   app = await buildApp({ config: testConfig(), db, pool, boss, storage: createMemoryStorage() });
 });
 
@@ -34,7 +34,7 @@ test('unknown route returns error shape', async () => {
   expect(res.json()).toEqual({ error: { code: 'not_found', message: expect.any(String) } });
 });
 
-test('malformed JSON body keeps 400 with the error shape', async () => {
+test('malformed JSON body is 400 validation_error with the error shape', async () => {
   const res = await app.inject({
     method: 'POST',
     url: '/v1/uploads',
@@ -42,7 +42,7 @@ test('malformed JSON body keeps 400 with the error shape', async () => {
     payload: '{"oops":',
   });
   expect(res.statusCode).toBe(400);
-  expect(res.json()).toEqual({ error: { code: 'bad_request', message: expect.any(String) } });
+  expect(res.json()).toEqual({ error: { code: 'validation_error', message: expect.any(String) } });
 });
 
 test('unsupported content type keeps 415 with the error shape', async () => {

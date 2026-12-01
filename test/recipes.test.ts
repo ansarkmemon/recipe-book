@@ -13,7 +13,10 @@ let boss: PgBoss;
 let app: FastifyInstance;
 
 beforeAll(async () => {
-  boss = await createBoss(testConfig().databaseUrl, { retryDelaySeconds: 0 });
+  boss = await createBoss(testConfig().databaseUrl, {
+    extractorTimeoutMs: testConfig().extractorTimeoutMs,
+    retryDelaySeconds: 0,
+  });
 });
 
 beforeEach(async () => {
@@ -178,6 +181,8 @@ test('cursor errors: empty, garbage, rankless with q, bad timestamp -> 400 inval
     expect(r.status, qs).toBe(400);
     expect(r.body.error.code, qs).toBe('invalid_cursor');
   }
+  const badTz = Buffer.from(JSON.stringify({ createdAt: '2024-01-01 00:00 Foo/Bar', id: randomUUID() })).toString('base64url');
+  expect((await list(`?cursor=${badTz}`)).body.error.code).toBe('invalid_cursor');
   // A ranked cursor without q is accepted.
   const ranked = Buffer.from(JSON.stringify({ createdAt: '2030-01-01 00:00:00+00', id: randomUUID(), rank: 0.5 })).toString('base64url');
   expect((await list(`?cursor=${ranked}`)).status).toBe(200);

@@ -14,6 +14,9 @@ x-app: &app
   image: recipe-book-backend:latest
   environment: *app-env
 
+x-long-running: &long-running
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:16
@@ -22,7 +25,7 @@ services:
       POSTGRES_PASSWORD: recipe_book
       POSTGRES_DB: recipe_book
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -35,7 +38,7 @@ services:
     image: chrislusf/seaweedfs:4.54
     command: server -s3 -dir=/data
     ports:
-      - "8333:8333"
+      - "127.0.0.1:8333:8333"
     volumes:
       - seaweedfsdata:/data
     healthcheck:
@@ -59,19 +62,19 @@ services:
         condition: service_healthy
 
   api:
-    <<: *app
+    <<: [*app, *long-running]
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
       seaweedfs:
         condition: service_healthy
-      extractor:
-        condition: service_healthy
 
   worker:
-    <<: *app
+    <<: [*app, *long-running]
+    # Outlasts the extractor timeout (120 s) so in-flight jobs can finish on SIGTERM.
+    stop_grace_period: 130s
     command: ["node", "dist/worker.js"]
     depends_on:
       migrate:

@@ -13,7 +13,10 @@ let boss: PgBoss;
 let app: FastifyInstance;
 
 beforeAll(async () => {
-  boss = await createBoss(testConfig().databaseUrl, { retryDelaySeconds: 0 });
+  boss = await createBoss(testConfig().databaseUrl, {
+    extractorTimeoutMs: testConfig().extractorTimeoutMs,
+    retryDelaySeconds: 0,
+  });
 });
 
 beforeEach(async () => {
@@ -124,6 +127,15 @@ test('list: bad cursor -> 400 invalid_cursor, bad limit -> 400 validation_error'
   res = await app.inject({ method: 'GET', url: '/v1/uploads?limit=abc' });
   expect(res.statusCode).toBe(400);
   expect(res.json().error.code).toBe('validation_error');
+});
+
+test('list: cursor with a bad timezone name -> 400 invalid_cursor (not 500)', async () => {
+  const cursor = Buffer.from(
+    JSON.stringify({ createdAt: '2024-01-01 00:00 Foo/Bar', id: randomUUID() }),
+  ).toString('base64url');
+  const res = await app.inject({ method: 'GET', url: `/v1/uploads?cursor=${cursor}` });
+  expect(res.statusCode).toBe(400);
+  expect(res.json().error.code).toBe('invalid_cursor');
 });
 
 test('list: cursor with an unparseable timestamp -> 400 invalid_cursor', async () => {

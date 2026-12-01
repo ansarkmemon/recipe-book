@@ -40,6 +40,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         },
       });
     }
+    // Body parsing failures (malformed/empty JSON, ...) are reported like schema failures.
+    if (typeof err.code === 'string' && err.code.startsWith('FST_ERR_CTP_')) {
+      const status = typeof err.statusCode === 'number' ? err.statusCode : 400;
+      if (status === 400) {
+        return reply
+          .status(400)
+          .send({ error: { code: 'validation_error', message: err.message } });
+      }
+    }
     // Fastify/plugin client errors (bad JSON 400, body too large 413, unsupported media
     // type 415, ...) keep their status; the code is derived from the status text.
     const status = typeof err.statusCode === 'number' ? err.statusCode : 500;

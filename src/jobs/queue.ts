@@ -11,10 +11,11 @@ export interface ExtractJobData {
 /**
  * Starts pg-boss (installing/migrating its schema) and ensures both queues exist.
  * `retryDelaySeconds` is the initial backoff delay; tests pass 0 so retries run immediately.
+ * `extractorTimeoutMs` sizes the job expiry so it always outlives one extractor call.
  */
 export async function createBoss(
   databaseUrl: string,
-  opts: { retryDelaySeconds?: number } = {},
+  opts: { extractorTimeoutMs: number; retryDelaySeconds?: number },
 ): Promise<PgBoss> {
   const boss = new PgBoss(databaseUrl);
   // An EventEmitter 'error' with no listener would crash the process.
@@ -24,7 +25,7 @@ export async function createBoss(
   const extractOptions: QueueOptions = {
     retryLimit: 2,
     retryBackoff: true,
-    expireInSeconds: 180,
+    expireInSeconds: Math.ceil(opts.extractorTimeoutMs / 1000) + 60,
     ...(opts.retryDelaySeconds !== undefined ? { retryDelay: opts.retryDelaySeconds } : {}),
   };
   // createQueue is a no-op for an existing queue, so also apply the policy to queues
