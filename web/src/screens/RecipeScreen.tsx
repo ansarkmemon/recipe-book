@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import type { RecipeDetail } from '../api/types';
@@ -11,6 +11,8 @@ import { ScreenshotViewer } from '../components/ScreenshotViewer';
 import { Skeleton } from '../components/Skeleton';
 import { StepList } from '../components/StepList';
 import { formatMinutes, recipeTitle } from '../format/time';
+import { useCookingProgress } from '../cooking/useCookingProgress';
+import { useWakeLock } from '../cooking/useWakeLock';
 import { useDeleteRecipe, useRecipe } from '../queries/recipes';
 
 const fullDate = (iso: string) =>
@@ -49,7 +51,59 @@ export function RecipeScreen() {
       </main>
     );
   }
-  return <RecipeView recipe={recipe.data} onImageExpired={() => void recipe.refetch()} />;
+  return <CookingView recipe={recipe.data} onImageExpired={() => void recipe.refetch()} />;
+}
+
+/** The recipe page is always in cooking mode: screen stays on, steps and ingredients track progress. */
+function CookingView({ recipe, onImageExpired }: { recipe: RecipeDetail; onImageExpired: () => void }) {
+  useWakeLock(true);
+  const cooking = useCookingProgress(recipe.id, recipe.steps);
+  const { currentStep } = cooking;
+  const last = currentStep !== null && currentStep === recipe.steps.length - 1;
+
+  // On open with restored progress, bring the current step into view.
+  const restored = useRef(currentStep);
+  useEffect(() => {
+    if (restored.current === null) return;
+    document.querySelector(`[data-step="${restored.current}"]`)?.scrollIntoView?.({ block: 'center' });
+  }, []);
+
+  return (
+    <RecipeView
+      recipe={recipe}
+      onImageExpired={onImageExpired}
+      ingredients={<IngredientList groups={recipe.ingredientGroups} crossedOff={cooking.crossedOff} onToggle={cooking.toggle} />}
+      steps={<StepList steps={recipe.steps} currentStep={currentStep} onSelect={cooking.select} />}
+      stepsAction={
+        cooking.hasProgress ? (
+          <button type="button" onClick={cooking.reset} className="min-h-11 px-2 font-semibold text-accent">
+            Reset
+          </button>
+        ) : null
+      }
+      footer={
+        currentStep !== null ? (
+          <>
+            <div className="h-24" aria-hidden="true" />
+            <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-10 px-5 pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  cooking.next();
+                  if (!last) {
+                    document.querySelector(`[data-step="${currentStep + 1}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                  }
+                }}
+                className="mx-auto block min-h-14 w-full max-w-xl rounded-2xl bg-accent text-lg font-semibold text-accent-ink shadow-lg"
+              >
+                {last ? 'Done' : 'Next step'}
+              </button>
+            </div>
+          </>
+        ) : null
+      }
+    />
+  );
 }
 
 interface ViewProps {

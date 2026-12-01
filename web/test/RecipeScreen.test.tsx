@@ -126,3 +126,44 @@ test('404 shows "Recipe not found" with a link back to Recipes', async () => {
   expect(await screen.findByText('Recipe not found')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to recipes' })).toHaveAttribute('href', '/');
 });
+
+describe('cooking mode', () => {
+  beforeEach(() => localStorage.clear());
+
+  test('tapping a step highlights it, dims earlier ones, shows the sticky Next step button', async () => {
+    setup(detail());
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: 'Next step' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sear the thighs/ }));
+    expect(screen.getByRole('button', { name: /Sear the thighs/ })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('button', { name: /Heat the oven/ })).toHaveClass('opacity-45');
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+    expect(screen.getByRole('button', { name: /Make the sauce/ })).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('button', { name: /Next step|Done/ })).not.toBeInTheDocument();
+  });
+
+  test('tapping an ingredient toggles its crossed-off state', async () => {
+    setup(detail());
+    const salt = await screen.findByRole('button', { name: /kosher salt/ });
+    fireEvent.click(salt);
+    expect(salt).toHaveAttribute('aria-pressed', 'true');
+    expect(salt).toHaveClass('line-through');
+    fireEvent.click(salt);
+    expect(salt).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('reopening the recipe restores the current step; Reset clears it', async () => {
+    const r = detail();
+    localStorage.setItem(
+      'cooking:r1',
+      JSON.stringify({ stepsKey: (await import('../src/cooking/store')).stepsKey(r.steps), currentStep: 1, crossedOff: ['0:0'], updatedAt: Date.now() }),
+    );
+    setup(r);
+    expect(await screen.findByRole('button', { name: /Sear the thighs/ })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('button', { name: /chicken thighs/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByRole('button', { name: /Sear the thighs/ })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+  });
+});
