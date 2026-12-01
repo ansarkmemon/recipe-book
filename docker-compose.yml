@@ -1,3 +1,19 @@
+x-app-env: &app-env
+  DATABASE_URL: postgres://recipe_book:recipe_book@postgres:5432/recipe_book
+  EXTRACTOR_URL: http://extractor:8000
+  S3_ENDPOINT: http://seaweedfs:8333
+  S3_PUBLIC_ENDPOINT: http://localhost:8333
+  S3_BUCKET: recipe-book
+  S3_ACCESS_KEY_ID: dev
+  S3_SECRET_ACCESS_KEY: dev
+  S3_REGION: us-east-1
+  PORT: "3000"
+
+x-app: &app
+  build: .
+  image: recipe-book-backend:latest
+  environment: *app-env
+
 services:
   postgres:
     image: postgres:16
@@ -28,6 +44,42 @@ services:
       timeout: 3s
       retries: 10
       start_period: 20s
+
+  extractor:
+    build: ../recipe-extractor-new
+    image: recipe-extractor:latest
+    env_file: ../recipe-extractor-new/.env
+    # No published port: the host's 8000 is often used by a locally run extractor.
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+      extractor:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+      extractor:
+        condition: service_healthy
 
 volumes:
   pgdata:

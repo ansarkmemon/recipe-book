@@ -93,9 +93,9 @@ column covers their needs.
 | ORM / migrations | Drizzle ORM + drizzle-kit | |
 | Background jobs | pg-boss (Postgres-backed queue) | No Redis; jobs survive restarts; retries |
 | Validation | Zod (shared by request validation and extractor response parsing) | Claude's call |
-| Screenshot storage | S3-compatible object storage; MinIO in local dev | Claude's call |
+| Screenshot storage | S3-compatible object storage; SeaweedFS in local dev (S3 on 8333) | Claude's call |
 | Tests | Vitest; integration tests against a real Postgres | Claude's call |
-| Local dev | Docker Compose: api, worker, postgres, minio, extractor | |
+| Local dev | Docker Compose: api, worker, migrate, postgres, seaweedfs, extractor | |
 
 ## Architecture
 
@@ -309,7 +309,7 @@ enforced** in the first build; the API stays open (local / private network only,
 
 `DATABASE_URL`, `EXTRACTOR_URL`, `S3_ENDPOINT` (used by the server to talk to storage),
 `S3_PUBLIC_ENDPOINT` (host used when signing URLs for clients; differs from `S3_ENDPOINT`
-in Compose, where MinIO is `minio:9000` internally but `localhost:9000` to clients), `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
+in Compose, where SeaweedFS is `seaweedfs:8333` internally but `localhost:8333` to clients), `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
 `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `PORT`, `MAX_SCREENSHOTS`, `MAX_SCREENSHOT_BYTES`. Validated at startup with Zod; process exits on
 missing config.
 
