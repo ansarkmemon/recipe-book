@@ -16,18 +16,8 @@ export interface IncomingFile {
   filename: string;
 }
 
-export interface UploadView {
-  id: string;
-  status: UploadRow['status'];
-  failureCode: string | null;
-  noRecipeReason: string | null;
-  warnings: string[];
-  attempts: number;
-  createdAt: string;
-  updatedAt: string;
-  screenshots: { id: string; position: number; url: string }[];
-  recipeIds: string[];
-}
+import type { UploadView } from '../api-types.js';
+export type { UploadView } from '../api-types.js';
 
 const EXTENSIONS: Record<ImageType, string> = {
   'image/png': 'png',

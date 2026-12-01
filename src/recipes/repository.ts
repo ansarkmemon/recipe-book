@@ -2,35 +2,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AppDeps } from '../app.js';
 import * as schema from '../db/schema.js';
 import type { RecipeRow } from '../db/schema.js';
-import type { IngredientGroup } from '../extractor/schemas.js';
 import { AppError } from '../http/errors.js';
 import { decodeCursor, encodeCursor, isInvalidDatetime } from '../pagination.js';
 import type { RecipeUpdate } from './schemas.js';
 
-export interface RecipeSummary {
-  id: string;
-  title: string | null;
-  servings: string | null;
-  prepMinutes: number | null;
-  cookMinutes: number | null;
-  totalMinutes: number | null;
-  source: string | null;
-  thumbnailUrl: string | null;
-  createdAt: string;
-}
-
-export interface RecipeDetail extends RecipeSummary {
-  description: string | null;
-  ingredientGroups: IngredientGroup[];
-  steps: string[];
-  notes: string[];
-  warnings: string[];
-  private: boolean;
-  edited: boolean;
-  uploadId: string | null;
-  updatedAt: string;
-  screenshots: { id: string; position: number; url: string }[];
-}
+import type { RecipeDetail, RecipeSummary } from '../api-types.js';
+export type { RecipeDetail, RecipeSummary } from '../api-types.js';
 
 const { recipes, screenshots } = schema;
 
