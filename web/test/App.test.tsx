@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { App } from '../src/App';
 import { TabBar } from '../src/components/TabBar';
 import { jsonResponse, mockFetch, withQueryClient } from './utils';
@@ -12,11 +12,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 function renderAt(path: string) {
   const Wrapper = withQueryClient();
+  const router = createMemoryRouter([{ path: '*', element: <App /> }], { initialEntries: [path] });
   return render(
     <Wrapper>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </Wrapper>,
   );
 }

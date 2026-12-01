@@ -4,13 +4,14 @@ interface Props {
   title: string;
   body?: string;
   confirmLabel: string;
+  cancelLabel?: string;
   tone?: 'neutral' | 'danger';
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ title, body, confirmLabel, tone = 'neutral', busy, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', tone = 'neutral', busy, onConfirm, onCancel }: Props) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => cancelRef.current?.focus(), []);
 
@@ -30,7 +31,7 @@ export function ConfirmDialog({ title, body, confirmLabel, tone = 'neutral', bus
         {body && <p className="mt-2 text-muted">{body}</p>}
         <div className="mt-6 flex gap-3">
           <button ref={cancelRef} type="button" onClick={onCancel} className="min-h-12 flex-1 rounded-xl border border-line font-semibold">
-            Cancel
+            {cancelLabel}
           </button>
           <button
             type="button"
