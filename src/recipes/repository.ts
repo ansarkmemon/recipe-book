@@ -4,7 +4,7 @@ import * as schema from '../db/schema.js';
 import type { RecipeRow } from '../db/schema.js';
 import type { IngredientGroup } from '../extractor/schemas.js';
 import { AppError } from '../http/errors.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, isInvalidDatetime } from '../pagination.js';
 import type { RecipeUpdate } from './schemas.js';
 
 export interface RecipeSummary {
@@ -200,11 +200,3 @@ export async function deleteRecipe(deps: AppDeps, id: string): Promise<void> {
   if (deleted.length === 0) throw notFound();
 }
 
-function isInvalidDatetime(err: unknown): boolean {
-  const code =
-    typeof err === 'object' && err !== null
-      ? ((err as { code?: unknown; cause?: { code?: unknown } }).cause?.code ?? (err as { code?: unknown }).code)
-      : undefined;
-  // 22007 invalid_datetime_format, 22008 datetime_field_overflow
-  return code === '22007' || code === '22008';
-}

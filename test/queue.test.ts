@@ -8,7 +8,10 @@ const { pool } = testDb();
 let boss: PgBoss;
 
 beforeAll(async () => {
-  boss = await createBoss(testConfig().databaseUrl, { retryDelaySeconds: 0 });
+  boss = await createBoss(testConfig().databaseUrl, {
+    extractorTimeoutMs: testConfig().extractorTimeoutMs,
+    retryDelaySeconds: 0,
+  });
 });
 
 beforeEach(async () => {

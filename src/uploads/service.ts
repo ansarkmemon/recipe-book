@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import type pg from 'pg';
 import type { AppDeps } from '../app.js';
 import * as schema from '../db/schema.js';
 import type { ScreenshotRow, UploadRow } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
 import { enqueueExtraction } from '../jobs/queue.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, isInvalidDatetime } from '../pagination.js';
 import { detectImageType, type ImageType } from '../storage/image-type.js';
 import type { ScreenshotStorage } from '../storage/storage.js';
 
@@ -113,9 +114,10 @@ export async function createUpload(deps: AppDeps, files: IncomingFile[]): Promis
 
   let upload: UploadRow;
   let shots: ScreenshotRow[];
-  const client = await pool.connect();
+  let client: pg.PoolClient | undefined;
   let releaseErr: Error | undefined;
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
     const tx = drizzle(client, { schema });
     [upload] = (await tx
@@ -138,11 +140,11 @@ export async function createUpload(deps: AppDeps, files: IncomingFile[]): Promis
     await client.query('COMMIT');
   } catch (err) {
     // If ROLLBACK itself fails the connection is unusable: discard it rather than pool it.
-    await client.query('ROLLBACK').catch((e: Error) => (releaseErr = e));
+    await client?.query('ROLLBACK').catch((e: Error) => (releaseErr = e));
     await deleteQuietly(storage, keys);
     throw err;
   } finally {
-    client.release(releaseErr);
+    client?.release(releaseErr);
   }
   return toUploadView(storage, upload, shots, []);
 }
@@ -247,15 +249,6 @@ async function toViews(deps: AppDeps, uploads: UploadRow[]): Promise<UploadView[
       ),
     ),
   );
-}
-
-function isInvalidDatetime(err: unknown): boolean {
-  const code =
-    typeof err === 'object' && err !== null
-      ? ((err as { code?: unknown; cause?: { code?: unknown } }).cause?.code ?? (err as { code?: unknown }).code)
-      : undefined;
-  // 22007 invalid_datetime_format, 22008 datetime_field_overflow
-  return code === '22007' || code === '22008';
 }
 
 async function deleteQuietly(storage: ScreenshotStorage, keys: string[]): Promise<void> {

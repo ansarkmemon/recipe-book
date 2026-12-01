@@ -48,7 +48,7 @@ JSON over HTTP, prefix `/v1`. Errors: `{ "error": { "code", "message", "details"
 | `POST /v1/uploads` | Multipart, field `files`, 1-5 images (png/jpeg/webp, max 10 MB each). Stores screenshots, creates a `pending` upload, enqueues extraction. Returns `202`. |
 | `GET /v1/uploads` | List uploads, newest first, paginated. |
 | `GET /v1/uploads/:id` | Upload status, failure info, warnings, screenshot URLs, produced recipe ids. Clients poll this. |
-| `POST /v1/uploads/:id/retry` | Re-run extraction from `failed` or `no_recipe`; `409` otherwise. |
+| `POST /v1/uploads/:id/retry` | Re-run extraction from `failed` or `no_recipe` and returns `202`; `409` otherwise. |
 | `GET /v1/recipes?q=&cursor=&limit=` | List recipes (summary fields + thumbnail URL). `q` searches title and ingredients. Default limit 20, max 100. |
 | `GET /v1/recipes/:id` | Full recipe plus source screenshot URLs. |
 | `PUT /v1/recipes/:id` | Replace the editable fields; sets `edited = true`. |

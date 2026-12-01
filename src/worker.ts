@@ -27,7 +27,7 @@ export async function startWorker(deps: WorkerDeps): Promise<void> {
 
   await boss.work(
     EXTRACT_QUEUE,
-    { ...polling, includeMetadata: true },
+    { ...polling, includeMetadata: true, localConcurrency: 3 },
     async ([job]) => {
       if (!job) return;
       await processExtraction(
@@ -49,7 +49,9 @@ async function main(): Promise<void> {
   const { pool, db } = createDb(config.databaseUrl);
   const storage = createS3Storage(config.s3);
   await storage.ensureBucket();
-  const boss = await createBoss(config.databaseUrl);
+  const boss = await createBoss(config.databaseUrl, {
+    extractorTimeoutMs: config.extractorTimeoutMs,
+  });
   const extractor = createExtractorClient({
     baseUrl: config.extractorUrl,
     timeoutMs: config.extractorTimeoutMs,
@@ -59,9 +61,18 @@ async function main(): Promise<void> {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    await boss.stop();
-    await pool.end();
-    process.exit(0);
+    let code = 0;
+    try {
+      // Let in-flight extractor calls (<= EXTRACTOR_TIMEOUT_MS) finish; keep compose's
+      // stop_grace_period above this.
+      await boss.stop({ timeout: config.extractorTimeoutMs + 5_000 });
+      await pool.end();
+    } catch (err) {
+      console.error('shutdown error', err);
+      code = 1;
+    } finally {
+      process.exit(code);
+    }
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

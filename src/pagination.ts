@@ -8,8 +8,11 @@ export interface Cursor {
   rank?: number;
 }
 
+// Postgres timestamptz::text output, e.g. '2026-01-02 03:04:05.123456+00' or '...-05:30'.
+const TIMESTAMPTZ_TEXT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/;
+
 const cursorSchema = z.object({
-  createdAt: z.string(),
+  createdAt: z.string().regex(TIMESTAMPTZ_TEXT),
   id: z.uuid(),
   rank: z.number().optional(),
 });
@@ -36,4 +39,12 @@ export function parseLimit(raw: unknown): number {
     throw new AppError(400, 'validation_error', 'limit must be an integer');
   }
   return Math.min(MAX_LIMIT, Math.max(1, n));
+}
+
+/** True for any Postgres data exception (SQLSTATE class 22), e.g. a cursor timestamp Postgres rejects. */
+export function isInvalidDatetime(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  const code = e.cause?.code ?? e.code;
+  return typeof code === 'string' && code.startsWith('22');
 }
