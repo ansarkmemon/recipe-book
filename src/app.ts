@@ -7,6 +7,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import { AppError } from './http/errors.js';
 import type { ScreenshotStorage } from './storage/storage.js';
+import { recipeRoutes } from './recipes/routes.js';
 import { uploadRoutes } from './uploads/routes.js';
 
 export interface AppDeps {
@@ -65,6 +66,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     },
   });
   await uploadRoutes(app, deps);
+  await recipeRoutes(app, deps);
 
   app.get('/health', async () => {
     await deps.pool.query('SELECT 1');
