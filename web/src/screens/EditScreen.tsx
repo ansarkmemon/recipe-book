@@ -1,11 +1,14 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import { unitSchema, type RecipeDetail, type Unit } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState, errorMessage } from '../components/ErrorState';
 import { CloseIcon, LockIcon, MinusIcon, PlusIcon } from '../components/Icons';
 import { Skeleton } from '../components/Skeleton';
+import { showToast } from '../components/Toast';
 import { SortableList } from '../components/Sortable';
+import type { CoverChange } from '../edit/cover';
+import { CoverField } from '../edit/CoverField';
 import {
   emptyIngredient,
   formToUpdate,
@@ -17,7 +20,8 @@ import {
   type RecipeForm,
 } from '../edit/form';
 import { formatUnit } from '../format/quantity';
-import { useDeleteRecipe, useRecipe, useUpdateRecipe } from '../queries/recipes';
+import { useDeleteRecipe, useRecipe, useSaveCover, useUpdateRecipe } from '../queries/recipes';
+import { CoverImageError, shrinkImage } from '../upload/shrinkImage';
 
 export function EditScreen() {
   const { id = '' } = useParams();
@@ -44,6 +48,12 @@ export function EditScreen() {
 const input =
   'min-w-0 min-h-12 rounded-xl border border-line bg-card px-3 text-lg outline-none focus:border-accent aria-[invalid=true]:border-danger';
 const label = 'mb-1.5 block text-sm font-semibold text-muted';
+export const COVER_FAILED_MESSAGE = "Recipe saved, but the cover didn't upload. Try Save again.";
+const UNUSABLE_PHOTO_MESSAGE = "This photo couldn't be used";
+
+/** A cover change not yet saved, with the object URL previewing a picked photo. */
+type PendingCover = { change: CoverChange; preview: string | null };
+
 const addBtn = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-card font-semibold';
 
 function EditForm({ recipe }: { recipe: RecipeDetail }) {
@@ -51,13 +61,23 @@ function EditForm({ recipe }: { recipe: RecipeDetail }) {
   const location = useLocation();
   const update = useUpdateRecipe();
   const del = useDeleteRecipe();
-  const [initial] = useState(() => recipeToForm(recipe));
+  const saveCover = useSaveCover();
+  // Becomes the saved form after a successful text save, so a retried Save only resends the cover.
+  const [initial, setInitial] = useState(() => recipeToForm(recipe));
   const [form, setForm] = useState<RecipeForm>(initial);
   const [errors, setErrors] = useState<FormErrors>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const leaving = useRef(false);
+  const [cover, setCover] = useState<PendingCover | null>(null);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  // Revoke a picked photo's preview URL when it is replaced or the screen goes away.
+  const preview = cover?.preview ?? null;
+  useEffect(() => (preview ? () => URL.revokeObjectURL(preview) : undefined), [preview]);
+
+  const textDirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const dirty = textDirty || cover !== null;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
   );
@@ -79,15 +99,55 @@ function EditForm({ recipe }: { recipe: RecipeDetail }) {
     else void navigate(`/recipes/${recipe.id}`, { replace: true });
   };
 
-  const save = () => {
+  const firstScreenshot = recipe.screenshots.find((s) => s.position === 0)?.url ?? null;
+  const coverSrc =
+    cover === null ? recipe.thumbnailUrl : cover.change.kind === 'set' ? cover.preview : firstScreenshot;
+  const canRemove = cover === null ? recipe.cover !== null : cover.change.kind === 'set';
+
+  const pickPhoto = async (file: File) => {
+    setPhotoError(null);
+    setPreparingPhoto(true);
+    try {
+      const image = await shrinkImage(file);
+      setCover({ change: { kind: 'set', image }, preview: URL.createObjectURL(image) });
+    } catch (err) {
+      if (!(err instanceof CoverImageError)) console.error(err);
+      setPhotoError(UNUSABLE_PHOTO_MESSAGE);
+    } finally {
+      setPreparingPhoto(false);
+    }
+  };
+
+  // Dropping a picked photo returns to the saved cover; otherwise this removes the saved one.
+  const removePhoto = () => setCover(cover === null && recipe.cover !== null ? { change: { kind: 'remove' }, preview: null } : null);
+
+  const save = async () => {
     const res = formToUpdate(form);
     if (!res.ok) {
       setErrors(res.errors);
       return;
     }
     setErrors({});
-    update.mutate({ id: recipe.id, body: res.body }, { onSuccess: () => leave(true) });
+    // A cover-only change skips the recipe PUT; otherwise Save always sends it, as before.
+    if (textDirty || cover === null) {
+      try {
+        await update.mutateAsync({ id: recipe.id, body: res.body });
+      } catch {
+        return; // shown by the alert below
+      }
+      setInitial(form);
+    }
+    if (cover) {
+      try {
+        await saveCover.mutateAsync({ id: recipe.id, change: cover.change });
+      } catch {
+        showToast(COVER_FAILED_MESSAGE);
+        return;
+      }
+    }
+    leave(true);
   };
+  const saving = update.isPending || saveCover.isPending;
 
   const numericServings = /^\d+$/.test(form.servings.trim());
   const stepServings = (d: number) => set('servings', String(Math.max(1, Number(form.servings.trim()) + d)));
@@ -99,8 +159,8 @@ function EditForm({ recipe }: { recipe: RecipeDetail }) {
           Cancel
         </button>
         <h1 className="text-lg font-semibold">Edit recipe</h1>
-        <button type="button" onClick={save} disabled={update.isPending} className="min-h-11 px-1 text-lg font-semibold text-accent disabled:opacity-50">
-          {update.isPending ? 'Saving…' : 'Save'}
+        <button type="button" onClick={() => void save()} disabled={saving || preparingPhoto} className="min-h-11 px-1 text-lg font-semibold text-accent disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save'}
         </button>
       </header>
 
@@ -109,6 +169,13 @@ function EditForm({ recipe }: { recipe: RecipeDetail }) {
           <div role="alert" className="rounded-2xl bg-warn-bg p-4 font-medium text-warn-ink">
             {update.isError ? errorMessage(update.error) : errors.form ?? 'Fix the highlighted fields.'}
           </div>
+        )}
+
+        <CoverField src={coverSrc} canRemove={canRemove} busy={preparingPhoto} onPick={(f) => void pickPhoto(f)} onRemove={removePhoto} />
+        {photoError && (
+          <p role="alert" className="-mt-3 text-sm font-medium text-danger">
+            {photoError}
+          </p>
         )}
 
         <Field id="title" label="Title">

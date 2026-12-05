@@ -167,3 +167,26 @@ describe('cooking mode', () => {
     expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
   });
 });
+
+test('header shows the cover when present, centred', async () => {
+  setup(
+    detail({
+      thumbnailUrl: 'https://img/cover.jpg',
+      cover: { url: 'https://img/cover.jpg', source: 'uploaded' },
+      screenshots: [{ id: 's1', position: 0, url: 'https://img/s1.png' }],
+    }),
+  );
+  await screen.findByRole('heading', { level: 1 });
+  const img = document.querySelector('header img')!;
+  expect(img).toHaveAttribute('src', 'https://img/cover.jpg');
+  expect(img.className).not.toContain('object-top');
+});
+
+test('header without a cover shows the first screenshot from the top', async () => {
+  // As the API returns it: with no cover, thumbnailUrl is the first screenshot.
+  setup(detail({ thumbnailUrl: 'https://img/s1.png' }));
+  await screen.findByRole('heading', { level: 1 });
+  const img = document.querySelector('header img')!;
+  expect(img).toHaveAttribute('src', 'https://img/s1.png');
+  expect(img.className).toContain('object-top');
+});

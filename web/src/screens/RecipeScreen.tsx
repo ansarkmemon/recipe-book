@@ -138,7 +138,13 @@ export function RecipeView({ recipe: r, onImageExpired, ingredients, steps, step
   return (
     <article className="pb-8">
       <header className="relative">
-        <RemoteImage src={shots[0]?.url ?? null} alt="" onExpired={onImageExpired} className="aspect-[4/3] max-h-[45vh] w-full object-top" />
+        <RemoteImage
+          src={r.thumbnailUrl}
+          alt=""
+          onExpired={onImageExpired}
+          // Screenshots read best from the top; a cover photo is framed around its centre.
+          className={`aspect-[4/3] max-h-[45vh] w-full ${r.cover ? '' : 'object-top'}`}
+        />
         <div className="absolute inset-x-0 top-0 flex justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
           <button type="button" aria-label="Back" onClick={() => (window.history.length > 1 ? void navigate(-1) : void navigate('/'))} className={roundBtn}>
             <BackIcon />

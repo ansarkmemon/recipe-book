@@ -1,13 +1,29 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import type { RecipeDetail } from '../src/api/types';
+import { ToastHost } from '../src/components/Toast';
 import { EditScreen } from '../src/screens/EditScreen';
+import { CoverImageError, shrinkImage } from '../src/upload/shrinkImage';
 import { detail, jsonResponse, mockFetch, withQueryClient } from './utils';
 
+vi.mock('../src/upload/shrinkImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/upload/shrinkImage')>()),
+  shrinkImage: vi.fn(),
+}));
+
+const SAVED_COVER = { url: 'https://img/c.jpg', source: 'uploaded' as const };
+let coverResponse: () => Response;
+
+beforeEach(() => {
+  vi.mocked(shrinkImage).mockReset().mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
+  coverResponse = () => jsonResponse(detail({ cover: SAVED_COVER, thumbnailUrl: SAVED_COVER.url }));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 function setup(recipe: RecipeDetail, putResponse?: () => Response) {
   const f = mockFetch((url, init) => {
+    if (url.endsWith('/cover')) return coverResponse();
     if (init?.method === 'PUT') return putResponse ? putResponse() : jsonResponse({ ...recipe, ...JSON.parse(String(init.body)), edited: true });
     if (init?.method === 'DELETE') return new Response(null, { status: 204 });
     if (url.startsWith('/v1/uploads')) return jsonResponse({ items: [], nextCursor: null });
@@ -25,9 +41,19 @@ function setup(recipe: RecipeDetail, putResponse?: () => Response) {
   render(
     <Wrapper>
       <RouterProvider router={router} />
+      <ToastHost />
     </Wrapper>,
   );
   return f;
+}
+
+const calls = (f: ReturnType<typeof mockFetch>) =>
+  f.mock.calls.filter(([, i]) => i?.method && i.method !== 'GET').map(([u, i]) => `${i!.method} ${u}`);
+
+async function pickPhoto() {
+  const inputEl = await screen.findByLabelText('Change photo');
+  fireEvent.change(inputEl, { target: { files: [new File(['p'], 'p.jpg', { type: 'image/jpeg' })] } });
+  await waitFor(() => expect(screen.getByRole('img', { name: 'Cover' })).toHaveAttribute('src', 'blob:preview'));
 }
 
 const putBody = (f: ReturnType<typeof mockFetch>) => JSON.parse(String(f.mock.calls.find(([, i]) => i?.method === 'PUT')![1]!.body));
@@ -140,4 +166,73 @@ test('Delete recipe confirms, deletes and goes home', async () => {
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
   expect(await screen.findByRole('heading', { name: 'Recipes home' })).toBeInTheDocument();
   await waitFor(() => expect(f.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true));
+});
+
+test('shows the current picture; no Remove without a cover', async () => {
+  setup(detail({ thumbnailUrl: 'https://img/s1.png', cover: null }));
+  expect(await screen.findByRole('img', { name: 'Cover' })).toHaveAttribute('src', 'https://img/s1.png');
+  expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument();
+});
+
+test('picking a photo marks the form dirty', async () => {
+  setup(detail());
+  await pickPhoto();
+  expect(screen.getByRole('button', { name: 'Remove photo' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByText('Discard changes?')).toBeInTheDocument();
+});
+
+test('cover-only change skips recipe PUT', async () => {
+  const f = setup(detail());
+  await pickPhoto();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('heading', { name: 'Recipe page' })).toBeInTheDocument();
+  expect(calls(f)).toEqual(['PUT /v1/recipes/r1/cover']);
+  expect(vi.mocked(shrinkImage)).toHaveBeenCalledTimes(1);
+});
+
+test('text and cover change: recipe PUT then cover PUT, in order', async () => {
+  const f = setup(detail());
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'New title' } });
+  await pickPhoto();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { name: 'Recipe page' });
+  expect(calls(f)).toEqual(['PUT /v1/recipes/r1', 'PUT /v1/recipes/r1/cover']);
+});
+
+test('remove photo sends DELETE for the cover only', async () => {
+  const f = setup(detail({ cover: SAVED_COVER, thumbnailUrl: SAVED_COVER.url }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+  expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Cover' })).toHaveAttribute('src', 'https://img/s1.png');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { name: 'Recipe page' });
+  expect(calls(f)).toEqual(['DELETE /v1/recipes/r1/cover']);
+});
+
+test('cover failure keeps the screen open; retry only resends the cover', async () => {
+  coverResponse = () => jsonResponse({ error: { code: 'internal_error', message: 'x' } }, 500);
+  const f = setup(detail());
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'New title' } });
+  await pickPhoto();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText("Recipe saved, but the cover didn't upload. Try Save again.")).toBeInTheDocument();
+  expect(screen.getByLabelText('Title')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Recipe page' })).not.toBeInTheDocument();
+
+  coverResponse = () => jsonResponse(detail({ cover: SAVED_COVER, thumbnailUrl: SAVED_COVER.url }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { name: 'Recipe page' });
+  expect(calls(f)).toEqual(['PUT /v1/recipes/r1', 'PUT /v1/recipes/r1/cover', 'PUT /v1/recipes/r1/cover']);
+});
+
+test('unusable photo shows an error and leaves the form clean', async () => {
+  vi.mocked(shrinkImage).mockRejectedValue(new CoverImageError());
+  setup(detail());
+  const inputEl = await screen.findByLabelText('Change photo');
+  fireEvent.change(inputEl, { target: { files: [new File(['p'], 'p.heic')] } });
+  expect(await screen.findByText("This photo couldn't be used")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('heading', { name: 'Recipe page' })).toBeInTheDocument();
 });
