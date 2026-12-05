@@ -8,7 +8,7 @@ import type { ScreenshotRow, UploadRow } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
 import { enqueueExtraction } from '../jobs/queue.js';
 import { decodeCursor, encodeCursor, isInvalidDatetime } from '../pagination.js';
-import { detectImageType, type ImageType } from '../storage/image-type.js';
+import { detectImageType, IMAGE_EXTENSIONS } from '../storage/image-type.js';
 import type { ScreenshotStorage } from '../storage/storage.js';
 
 export interface IncomingFile {
@@ -19,11 +19,6 @@ export interface IncomingFile {
 import type { UploadView } from '../api-types.js';
 export type { UploadView } from '../api-types.js';
 
-const EXTENSIONS: Record<ImageType, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-};
 
 export function invalidScreenshotCount(max: number): AppError {
   return new AppError(
@@ -87,7 +82,7 @@ export async function createUpload(deps: AppDeps, files: IncomingFile[]): Promis
       position,
       contentType,
       data: file.data,
-      storageKey: `uploads/${uploadId}/${position}.${EXTENSIONS[contentType]}`,
+      storageKey: `uploads/${uploadId}/${position}.${IMAGE_EXTENSIONS[contentType]}`,
     };
   });
   const keys = prepared.map((p) => p.storageKey);

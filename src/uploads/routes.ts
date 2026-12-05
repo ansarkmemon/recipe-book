@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppDeps } from '../app.js';
 import { AppError } from '../http/errors.js';
+import { errorCode, hasStatusCode } from '../http/multipart.js';
 import { z } from 'zod';
 import { parseLimit } from '../pagination.js';
 import {
@@ -89,14 +90,4 @@ function uploadId(params: unknown): string {
   const parsed = z.uuid().safeParse((params as { id?: unknown }).id);
   if (!parsed.success) throw new AppError(404, 'not_found', 'Upload not found');
   return parsed.data;
-}
-
-function errorCode(err: unknown): unknown {
-  return typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
-}
-
-function hasStatusCode(err: unknown): boolean {
-  return (
-    typeof err === 'object' && err !== null && 'statusCode' in err && typeof err.statusCode === 'number'
-  );
 }
