@@ -1,6 +1,6 @@
 import { ApiError, NetworkError, isUnreachable } from '../src/api/client';
-import { createUpload, deleteRecipe, listRecipes, retryUpload } from '../src/api/endpoints';
-import { jsonResponse, mockFetch, upload } from './utils';
+import { createUpload, deleteRecipe, listRecipes, removeCover, retryUpload, setCover } from '../src/api/endpoints';
+import { detail, jsonResponse, mockFetch, upload } from './utils';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,4 +57,24 @@ test('isUnreachable is true for network errors and gateway statuses only', () =>
   expect(isUnreachable(new ApiError(503, 'http_503', 'x'))).toBe(true);
   expect(isUnreachable(new ApiError(404, 'not_found', 'x'))).toBe(false);
   expect(isUnreachable(new Error('x'))).toBe(false);
+});
+
+test('setCover PUTs the image as multipart field "file"', async () => {
+  const f = mockFetch(() => jsonResponse(detail()));
+  const image = new Blob(['x'], { type: 'image/jpeg' });
+  await setCover('r1', image);
+  const [url, init] = f.mock.calls[0]!;
+  expect(url).toBe('/v1/recipes/r1/cover');
+  expect(init?.method).toBe('PUT');
+  const body = init?.body as FormData;
+  expect(body).toBeInstanceOf(FormData);
+  expect(body.get('file')).toBeInstanceOf(Blob);
+  expect([...body.keys()]).toEqual(['file']);
+});
+
+test('removeCover DELETEs the cover', async () => {
+  const f = mockFetch(() => jsonResponse(detail()));
+  await removeCover('r1');
+  expect(f.mock.calls[0]![0]).toBe('/v1/recipes/r1/cover');
+  expect(f.mock.calls[0]![1]?.method).toBe('DELETE');
 });

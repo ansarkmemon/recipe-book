@@ -1,6 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react';
+import { recipeKeys } from '../src/queries/keys';
+import { useSaveCover } from '../src/queries/recipes';
 import { useHasActiveUploads, useUploads } from '../src/queries/uploads';
-import { jsonResponse, mockFetch, newQueryClient, upload, withQueryClient } from './utils';
+import { detail, jsonResponse, mockFetch, newQueryClient, upload, withQueryClient } from './utils';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -50,4 +52,25 @@ test('useHasActiveUploads reflects pending or processing uploads', async () => {
   uploadsFetch([[upload({ status: 'pending' }), upload({ id: 'u2', status: 'failed' })]]);
   const { result } = renderHook(() => useHasActiveUploads(), { wrapper: withQueryClient() });
   await waitFor(() => expect(result.current).toBe(true));
+});
+
+test('useSaveCover stores the returned recipe and invalidates recipe lists', async () => {
+  const saved = detail({ cover: null, thumbnailUrl: 'https://img/s1.png' });
+  const f = mockFetch(() => jsonResponse(saved));
+  const client = newQueryClient();
+  client.setQueryData(recipeKeys.list(''), { pages: [], pageParams: [] });
+  const { result } = renderHook(() => useSaveCover(), { wrapper: withQueryClient(client) });
+  result.current.mutate({ id: 'r1', change: { kind: 'remove' } });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(f.mock.calls[0]![1]?.method).toBe('DELETE');
+  expect(client.getQueryData(recipeKeys.detail('r1'))).toEqual(saved);
+  expect(client.getQueryState(recipeKeys.list(''))?.isInvalidated).toBe(true);
+});
+
+test('useSaveCover set sends PUT', async () => {
+  const f = mockFetch(() => jsonResponse(detail()));
+  const { result } = renderHook(() => useSaveCover(), { wrapper: withQueryClient() });
+  result.current.mutate({ id: 'r1', change: { kind: 'set', image: new Blob(['x']) } });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(f.mock.calls[0]![1]?.method).toBe('PUT');
 });

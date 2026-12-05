@@ -1,6 +1,15 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { deleteRecipe, getRecipe, listRecipes, RECIPE_PAGE_SIZE, updateRecipe } from '../api/endpoints';
-import type { RecipeUpdate } from '../api/types';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  deleteRecipe,
+  getRecipe,
+  listRecipes,
+  RECIPE_PAGE_SIZE,
+  removeCover,
+  setCover,
+  updateRecipe,
+} from '../api/endpoints';
+import type { RecipeDetail, RecipeUpdate } from '../api/types';
+import type { CoverChange } from '../edit/cover';
 import { recipeKeys } from './keys';
 
 export function useRecipeList(q: string) {
@@ -17,14 +26,25 @@ export function useRecipe(id: string) {
   return useQuery({ queryKey: recipeKeys.detail(id), queryFn: () => getRecipe(id) });
 }
 
+function onRecipeSaved(qc: QueryClient, recipe: RecipeDetail) {
+  qc.setQueryData(recipeKeys.detail(recipe.id), recipe);
+  void qc.invalidateQueries({ queryKey: recipeKeys.lists() });
+}
+
 export function useUpdateRecipe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: RecipeUpdate }) => updateRecipe(id, body),
-    onSuccess: (recipe) => {
-      qc.setQueryData(recipeKeys.detail(recipe.id), recipe);
-      void qc.invalidateQueries({ queryKey: recipeKeys.lists() });
-    },
+    onSuccess: (recipe) => onRecipeSaved(qc, recipe),
+  });
+}
+
+export function useSaveCover() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: CoverChange }) =>
+      change.kind === 'set' ? setCover(id, change.image) : removeCover(id),
+    onSuccess: (recipe) => onRecipeSaved(qc, recipe),
   });
 }
 

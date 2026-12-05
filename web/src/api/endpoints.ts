@@ -31,6 +31,15 @@ export const updateRecipe = (id: string, body: RecipeUpdate): Promise<RecipeDeta
 export const deleteRecipe = (id: string): Promise<void> =>
   request(`/v1/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
+export function setCover(id: string, image: Blob): Promise<RecipeDetail> {
+  const form = new FormData();
+  form.append('file', image, 'cover.jpg');
+  return request(`/v1/recipes/${encodeURIComponent(id)}/cover`, { method: 'PUT', body: form });
+}
+
+export const removeCover = (id: string): Promise<RecipeDetail> =>
+  request(`/v1/recipes/${encodeURIComponent(id)}/cover`, { method: 'DELETE' });
+
 export function createUpload(files: File[]): Promise<UploadView> {
   const form = new FormData();
   for (const f of files) form.append('files', f, f.name);
