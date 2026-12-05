@@ -29,7 +29,7 @@ function toSummary(r: RecipeRow, thumbnailUrl: string | null): RecipeSummary {
 }
 
 /** Position-0 screenshot url per upload id (one query, then presign each). */
-async function thumbnails(deps: AppDeps, uploadIds: (string | null)[]): Promise<Map<string, string>> {
+async function screenshotThumbnails(deps: AppDeps, uploadIds: (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(uploadIds.filter((u): u is string => u !== null))];
   if (wanted.length === 0) return new Map();
   const shots = await deps.db
@@ -38,6 +38,18 @@ async function thumbnails(deps: AppDeps, uploadIds: (string | null)[]): Promise<
     .where(and(inArray(screenshots.uploadId, wanted), eq(screenshots.position, 0)));
   const urls = await Promise.all(shots.map((s) => deps.storage.presignGet(s.storageKey)));
   return new Map(shots.map((s, i) => [s.uploadId, urls[i]!]));
+}
+
+/** Picture url per recipe id: the cover, else the upload's first screenshot (looked up only when needed). */
+async function thumbnails(deps: AppDeps, rows: RecipeRow[]): Promise<Map<string, string | null>> {
+  const covered = rows.filter((r) => r.coverStorageKey !== null);
+  const coverUrls = await Promise.all(covered.map((r) => deps.storage.presignGet(r.coverStorageKey!)));
+  const rest = rows.filter((r) => r.coverStorageKey === null);
+  const shots = await screenshotThumbnails(deps, rest.map((r) => r.uploadId));
+  return new Map([
+    ...covered.map((r, i): [string, string | null] => [r.id, coverUrls[i]!]),
+    ...rest.map((r): [string, string | null] => [r.id, r.uploadId ? (shots.get(r.uploadId) ?? null) : null]),
+  ]);
 }
 
 export async function listRecipes(
@@ -108,15 +120,15 @@ export async function listRecipes(
     .from(recipes)
     .where(inArray(recipes.id, page.map((p) => p.id)));
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const thumbs = await thumbnails(deps, rows.map((r) => r.uploadId));
+  const thumbs = await thumbnails(deps, rows);
   const items = page.flatMap((p) => {
     const row = byId.get(p.id);
-    return row ? [toSummary(row, row.uploadId ? (thumbs.get(row.uploadId) ?? null) : null)] : [];
+    return row ? [toSummary(row, thumbs.get(row.id) ?? null)] : [];
   });
   return { items, nextCursor };
 }
 
-async function toDetail(deps: AppDeps, r: RecipeRow): Promise<RecipeDetail> {
+export async function toDetail(deps: AppDeps, r: RecipeRow): Promise<RecipeDetail> {
   const shots = r.uploadId
     ? await deps.db
         .select()
@@ -127,8 +139,12 @@ async function toDetail(deps: AppDeps, r: RecipeRow): Promise<RecipeDetail> {
   const screenshotViews = await Promise.all(
     shots.map(async (s) => ({ id: s.id, position: s.position, url: await deps.storage.presignGet(s.storageKey) })),
   );
+  const cover =
+    r.coverStorageKey && r.coverSource
+      ? { url: await deps.storage.presignGet(r.coverStorageKey), source: r.coverSource }
+      : null;
   return {
-    ...toSummary(r, screenshotViews.find((s) => s.position === 0)?.url ?? null),
+    ...toSummary(r, cover?.url ?? screenshotViews.find((s) => s.position === 0)?.url ?? null),
     description: r.description,
     ingredientGroups: r.ingredientGroups,
     steps: r.steps,
@@ -139,6 +155,7 @@ async function toDetail(deps: AppDeps, r: RecipeRow): Promise<RecipeDetail> {
     uploadId: r.uploadId,
     updatedAt: r.updatedAt.toISOString(),
     screenshots: screenshotViews,
+    cover,
   };
 }
 
@@ -172,8 +189,13 @@ export async function updateRecipe(deps: AppDeps, id: string, body: RecipeUpdate
   return toDetail(deps, row);
 }
 
-export async function deleteRecipe(deps: AppDeps, id: string): Promise<void> {
-  const deleted = await deps.db.delete(recipes).where(eq(recipes.id, id)).returning({ id: recipes.id });
-  if (deleted.length === 0) throw notFound();
+/** Deletes the row; the caller removes the returned cover object (best effort). */
+export async function deleteRecipe(deps: AppDeps, id: string): Promise<{ coverStorageKey: string | null }> {
+  const [deleted] = await deps.db
+    .delete(recipes)
+    .where(eq(recipes.id, id))
+    .returning({ coverStorageKey: recipes.coverStorageKey });
+  if (!deleted) throw notFound();
+  return deleted;
 }
 

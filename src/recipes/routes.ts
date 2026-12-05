@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
 import { AppError } from '../http/errors.js';
@@ -35,9 +35,15 @@ export async function recipeRoutes(app: FastifyInstance, deps: AppDeps): Promise
   });
 
   app.delete('/v1/recipes/:id', async (request, reply) => {
-    await deleteRecipe(deps, recipeId(request.params));
+    const { coverStorageKey } = await deleteRecipe(deps, recipeId(request.params));
+    if (coverStorageKey) await deleteObjectQuietly(deps, request.log, coverStorageKey);
     return reply.status(204).send();
   });
+}
+
+/** Removes an object no row points at any more. A leftover object is harmless, so failures are only logged. */
+export async function deleteObjectQuietly(deps: AppDeps, log: FastifyBaseLogger, key: string): Promise<void> {
+  await deps.storage.delete([key]).catch((err: unknown) => log.warn({ err, key }, 'cover delete failed'));
 }
 
 /** A malformed id can never match a row, so it is a 404 rather than a validation error. */

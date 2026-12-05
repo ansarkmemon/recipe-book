@@ -63,6 +63,7 @@ export function detail(over: Partial<RecipeDetail> = {}): RecipeDetail {
     uploadId: 'u1',
     updatedAt: '2026-11-12T10:00:00.000Z',
     screenshots: [{ id: 's1', position: 0, url: 'https://img/s1.png' }],
+    cover: null,
     ...over,
   };
 }

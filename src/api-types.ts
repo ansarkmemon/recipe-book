@@ -5,6 +5,14 @@ import type { IngredientGroup } from './extractor/schemas.js';
 export const UPLOAD_STATUSES = ['pending', 'processing', 'succeeded', 'no_recipe', 'failed'] as const;
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 
+export const COVER_SOURCES = ['uploaded', 'generated'] as const;
+export type CoverSource = (typeof COVER_SOURCES)[number];
+
+export interface RecipeCover {
+  url: string;
+  source: CoverSource;
+}
+
 export interface Screenshot {
   id: string;
   position: number;
@@ -43,6 +51,8 @@ export interface RecipeDetail extends RecipeSummary {
   uploadId: string | null;
   updatedAt: string;
   screenshots: Screenshot[];
+  /** The user's (or, later, generated) cover. thumbnailUrl already prefers it. */
+  cover: RecipeCover | null;
 }
 
 export interface UploadView {

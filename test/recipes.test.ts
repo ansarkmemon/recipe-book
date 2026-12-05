@@ -11,6 +11,7 @@ import { testDb, truncateAll } from './helpers/db.js';
 const { pool, db } = testDb();
 let boss: PgBoss;
 let app: FastifyInstance;
+let storage: ReturnType<typeof createMemoryStorage>;
 
 beforeAll(async () => {
   boss = await createBoss(testConfig().databaseUrl, {
@@ -21,7 +22,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await truncateAll(pool);
-  app = await buildApp({ config: testConfig(), db, pool, boss, storage: createMemoryStorage() });
+  storage = createMemoryStorage();
+  app = await buildApp({ config: testConfig(), db, pool, boss, storage });
 });
 
 afterEach(async () => {
@@ -77,6 +79,12 @@ async function seedUpload(shots = 2): Promise<string> {
     );
   }
   return id;
+}
+
+async function seedCover(id: string, key = `covers/${id}/${randomUUID()}.jpg`): Promise<string> {
+  await storage.put(key, Buffer.from('jpg'), 'image/jpeg');
+  await pool.query(`UPDATE recipes SET cover_storage_key = $2, cover_source = 'uploaded' WHERE id = $1`, [id, key]);
+  return key;
 }
 
 async function list(qs = ''): Promise<{ status: number; body: any }> {
@@ -303,4 +311,53 @@ test('DELETE -> 204, then GET 404; upload and screenshots remain; unknown id 404
   for (const bad of [id, 'nope']) {
     expect((await app.inject({ method: 'DELETE', url: `/v1/recipes/${bad}` })).statusCode).toBe(404);
   }
+});
+
+test('cover wins over screenshot in list and detail', async () => {
+  const uploadId = await seedUpload(2);
+  const id = await seedRecipe({ uploadId });
+  const key = await seedCover(id);
+  const url = `memory://${key}`;
+  const item = (await list()).body.items.find((i: { id: string }) => i.id === id);
+  expect(item.thumbnailUrl).toBe(url);
+  const d = (await app.inject({ method: 'GET', url: `/v1/recipes/${id}` })).json();
+  expect(d.thumbnailUrl).toBe(url);
+  expect(d.cover).toEqual({ url, source: 'uploaded' });
+  expect(d.screenshots).toHaveLength(2);
+});
+
+test('cover without upload', async () => {
+  const id = await seedRecipe({ uploadId: null });
+  const key = await seedCover(id);
+  expect((await list()).body.items[0].thumbnailUrl).toBe(`memory://${key}`);
+  const d = (await app.inject({ method: 'GET', url: `/v1/recipes/${id}` })).json();
+  expect(d.thumbnailUrl).toBe(`memory://${key}`);
+});
+
+test('no cover: detail.cover is null and thumbnail falls back to screenshot or null', async () => {
+  const uploadId = await seedUpload(1);
+  const withShot = await seedRecipe({ uploadId });
+  const bare = await seedRecipe({ uploadId: null });
+  const a = (await app.inject({ method: 'GET', url: `/v1/recipes/${withShot}` })).json();
+  expect(a.cover).toBeNull();
+  expect(a.thumbnailUrl).toBe(`memory://uploads/${uploadId}/0.png`);
+  const b = (await app.inject({ method: 'GET', url: `/v1/recipes/${bare}` })).json();
+  expect(b.cover).toBeNull();
+  expect(b.thumbnailUrl).toBeNull();
+});
+
+test('cover pair check constraint', async () => {
+  const id = await seedRecipe();
+  await expect(pool.query(`UPDATE recipes SET cover_source = 'uploaded' WHERE id = $1`, [id])).rejects.toThrow();
+  await expect(pool.query(`UPDATE recipes SET cover_storage_key = 'covers/x.jpg' WHERE id = $1`, [id])).rejects.toThrow();
+});
+
+test('DELETE recipe deletes its cover object', async () => {
+  const uploadId = await seedUpload(1);
+  await storage.put(`uploads/${uploadId}/0.png`, Buffer.from('png'), 'image/png');
+  const id = await seedRecipe({ uploadId });
+  const key = await seedCover(id);
+  expect((await app.inject({ method: 'DELETE', url: `/v1/recipes/${id}` })).statusCode).toBe(204);
+  expect(storage.keys()).not.toContain(key);
+  expect(storage.keys()).toContain(`uploads/${uploadId}/0.png`);
 });

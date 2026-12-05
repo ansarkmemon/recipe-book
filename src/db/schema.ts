@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -21,6 +22,8 @@ export const uploadStatus = pgEnum('upload_status', [
   'no_recipe',
   'failed',
 ]);
+
+export const coverSource = pgEnum('cover_source', ['uploaded', 'generated']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
@@ -99,10 +102,16 @@ export const recipes = pgTable(
     notes: jsonb('notes').$type<string[]>().notNull(),
     warnings: jsonb('warnings').$type<string[]>().notNull(),
     edited: boolean('edited').notNull().default(false),
+    // Both null, or both set (recipes_cover_pair).
+    coverStorageKey: text('cover_storage_key'),
+    coverSource: coverSource('cover_source'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('recipes_created_at_id_idx').on(t.createdAt.desc(), t.id.desc())],
+  (t) => [
+    index('recipes_created_at_id_idx').on(t.createdAt.desc(), t.id.desc()),
+    check('recipes_cover_pair', sql`(${t.coverStorageKey} IS NULL) = (${t.coverSource} IS NULL)`),
+  ],
 );
 
 export type UploadRow = typeof uploads.$inferSelect;
