@@ -88,7 +88,7 @@ Both are null, or both are set (a check constraint enforces it).
   - `404 not_found` for an unknown recipe (checked before storing anything)
   - `400 validation_error` for a wrong field, extra parts or a malformed body
   - `413 cover_too_large` for an oversize file
-  - `415 unsupported_media_type` for anything that isn't PNG, JPEG or WebP
+  - `415 unsupported_image_type` (the code uploads already use) for anything that isn't PNG, JPEG or WebP
 - Order: validate the body, store the object, update the row. If the update fails (for
   example the recipe was deleted meanwhile), delete the stored object.
 
